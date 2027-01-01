@@ -19,7 +19,8 @@ import google.genai as genai
 import google.genai.types as genai_types
 
 from app.core.config import get_settings
-from app.core.retry import with_retry
+from app.core.errors import ai_rate_limit_retry_after, log_gemini_rate_limit
+from app.core.retry import is_transient, with_retry
 
 logger = logging.getLogger("researchly")
 
@@ -54,7 +55,8 @@ def _with_retry(fn: Callable, retries: int = _MAX_RETRIES, base_delay: float = _
     key, a rejected payload).
     """
     return with_retry(
-        fn, retries=retries, base_delay=base_delay, label="embedding request"
+        fn, retries=retries, base_delay=base_delay, label="embedding request",
+        retry_on=lambda exc: is_transient(exc) and ai_rate_limit_retry_after(exc) is None,
     )
 
 
@@ -130,7 +132,11 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
             )
             return [list(emb.values) for emb in response.embeddings]
 
-        vectors = _with_retry(_call)
+        try:
+            vectors = _with_retry(_call)
+        except Exception as exc:
+            log_gemini_rate_limit(exc, operation="document_embedding", model=model)
+            raise
 
         # A short response means the vectors no longer line up with the
         # inputs. Callers zip them positionally, so this must fail loudly
@@ -190,5 +196,9 @@ def embed_query(text: str) -> list[float]:
         )
         return list(response.embeddings[0].values)
 
-    vector: list[float] = _with_retry(_embed)
+    try:
+        vector: list[float] = _with_retry(_embed)
+    except Exception as exc:
+        log_gemini_rate_limit(exc, operation="query_embedding", model=model)
+        raise
     return _validate_vector(vector)

@@ -27,6 +27,7 @@ import google.genai as genai
 import google.genai.types as genai_types
 
 from app.core.config import get_settings
+from app.core.errors import log_gemini_rate_limit
 from app.core.retry import is_transient, with_retry
 from app.schemas.search import SearchResultChunk
 
@@ -256,6 +257,7 @@ def generate_answer(
         return GeneratedAnswer(answer=answer_text, cited_chunks=chunks)
 
     except Exception as exc:  # noqa: BLE001
+        log_gemini_rate_limit(exc, operation="answer_generation", model=model)
         logger.error("Generation failed: %s", exc)
         raise
 
@@ -332,6 +334,7 @@ def stream_answer(
             logger.info("Stream complete")
             return
         except Exception as exc:  # noqa: BLE001
+            log_gemini_rate_limit(exc, operation="answer_stream", model=model)
             # If we already emitted text, we can't safely retry mid-stream.
             if emitted:
                 logger.error("Stream failed after output began: %s", exc)

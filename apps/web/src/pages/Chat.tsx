@@ -26,10 +26,8 @@ export const Chat: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [papers, setPapers] = useState<Paper[]>([]);
   const [scopedPaperIds, setScopedPaperIds] = useState<string[]>([]);
-  // On by default: with the smaller top_k the reranker is what keeps
-  // precision up, so it is something a user opts out of rather than in.
-  const [rerank, setRerank] = useState(true);
-  
+  const rerank = false;
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   // Keep track of which conversation is currently loaded so we do not
   // refetch and overwrite state when navigating to a newly created conversation.
@@ -416,22 +414,6 @@ export const Chat: React.FC = () => {
             onToggle={toggleScope}
             disabled={isLoading}
           />
-          <div className="px-4 pt-1">
-            <label className="flex items-center gap-2 text-xs text-text-muted cursor-pointer">
-              <input
-                type="checkbox"
-                checked={rerank}
-                onChange={(e) => setRerank(e.target.checked)}
-                disabled={isLoading}
-                className="h-3.5 w-3.5 rounded border-border text-accent focus:ring-accent disabled:opacity-50"
-                data-testid="chat-rerank-toggle"
-              />
-              <span>AI rerank sources</span>
-              <span className="text-text-muted/70">
-                &mdash; more accurate, slower
-              </span>
-            </label>
-          </div>
           <div className="p-4 pt-1">
             <form onSubmit={handleSendMessage} className="flex items-center gap-2">
               <input

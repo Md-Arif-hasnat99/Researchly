@@ -18,7 +18,7 @@ Status transitions::
 import logging
 import time
 
-from app.core.errors import safe_error_message
+from app.core.errors import ai_rate_limit_retry_after, safe_error_message
 from app.core.supabase import get_supabase_client
 from app.rag.embeddings.gemini import embed_texts
 from app.rag.ingestion.chunker import chunk_pages
@@ -79,7 +79,7 @@ def _embed_with_retry(texts_to_embed: list[str]) -> list[list[float]]:
         try:
             return embed_texts(texts_to_embed)
         except RuntimeError as exc:
-            if attempt == _MAX_RETRIES:
+            if ai_rate_limit_retry_after(exc) is not None or attempt == _MAX_RETRIES:
                 raise
             logger.warning(
                 "Embedding attempt %d/%d failed: %s; retrying in %.1fs",
