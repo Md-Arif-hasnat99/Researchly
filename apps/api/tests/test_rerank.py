@@ -451,76 +451,21 @@ def _mock_chat_db(mock_client_fn) -> MagicMock:
 
 
 class TestChatRerank:
-    @patch("app.rag.pipeline.rerank_chunks")
+    @pytest.mark.parametrize("requested", [None, False, True])
+    @patch("app.rag.retrieval.rerank.rerank_chunks")
     @patch("app.rag.pipeline.generate_answer")
     @patch("app.rag.pipeline.similarity_search")
-    def test_chat_reranks_by_default(
-        self, mock_search, mock_generate, mock_rerank
-    ):
-        """Chat now reranks by default to improve precision with lower top_k."""
+    def test_chat_never_calls_reranker(self, mock_search, mock_generate, mock_rerank, requested):
         from app.rag.pipeline import run_rag
 
-        mock_search.return_value = _candidates(3)
-        mock_generate.return_value = MagicMock(answer="a", cited_chunks=[])
-        mock_rerank.return_value = MagicMock(
-            chunks=_candidates(2), reranked=True
-        )
-
-        run_rag(query="q", user_id=USER_ID, top_k=3)
-
-        # Candidates over-fetched due to rerank
-        assert mock_search.call_args[1]["top_k"] > 3
-        mock_rerank.assert_called_once()
-
-    @patch("app.rag.pipeline.rerank_chunks")
-    @patch("app.rag.pipeline.generate_answer")
-    @patch("app.rag.pipeline.similarity_search")
-    def test_chat_rerank_can_be_requested(
-        self, mock_search, mock_generate, mock_rerank
-    ):
-        """Opting in reranks the context sent to the generator."""
-        from app.rag.pipeline import run_rag
-
-        mock_search.return_value = _candidates(5)
-        mock_generate.return_value = MagicMock(answer="a", cited_chunks=[])
-        mock_rerank.return_value = MagicMock(
-            chunks=_candidates(2), reranked=True
-        )
-
-        result = run_rag(query="q", user_id=USER_ID, top_k=2, rerank=True)
-
-        # Candidates were over-fetched, then cut to the context size.
-        assert mock_search.call_args[1]["top_k"] > 2
-        assert mock_rerank.call_args[1]["top_k"] == 2
-        assert result.reranked is True
-        # retrieved_count reports the candidate set, not the context size.
-        assert result.retrieved_count == 5
-        # The generator saw the reranked, truncated list.
-        passed = mock_generate.call_args[1]["chunks"]
-        assert [c.chunk_id for c in passed] == [
-            UUID(CHUNK_IDS[0]),
-            UUID(CHUNK_IDS[1]),
-        ]
-
-    @patch("app.rag.pipeline.rerank_chunks")
-    @patch("app.rag.pipeline.generate_answer")
-    @patch("app.rag.pipeline.similarity_search")
-    def test_chat_rerank_failure_still_answers(
-        self, mock_search, mock_generate, mock_rerank
-    ):
-        """A reranker problem degrades to the retrieval order.
-
-        The user still gets an answer built from real retrieved chunks
-        rather than an error page.
-        """
-        from app.rag.pipeline import run_rag
-
-        mock_search.return_value = _candidates(5)
-        mock_generate.return_value = MagicMock(answer="a", cited_chunks=[])
-        mock_rerank.side_effect = Exception("reranker exploded")
-
-        with pytest.raises(Exception, match="reranker exploded"):
-            run_rag(query="q", user_id=USER_ID, top_k=2, rerank=True)
+        chunks = _candidates(2)
+        mock_search.return_value = chunks
+        mock_generate.return_value = MagicMock(answer="a", cited_chunks=chunks)
+        result = run_rag(query="q", user_id=USER_ID, top_k=2, rerank=requested)
+        assert mock_search.call_args.kwargs["top_k"] == 2
+        mock_rerank.assert_not_called()
+        mock_generate.assert_called_once_with(query="q", chunks=chunks)
+        assert result.reranked is False
 
     @patch("app.api.chat.run_rag")
     @patch("app.api.chat.get_supabase_client")

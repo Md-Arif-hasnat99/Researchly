@@ -73,11 +73,10 @@ class Settings(BaseSettings):
     DEFAULT_TOP_K: int = 5
     DEFAULT_SIMILARITY_THRESHOLD: float = 0.65
 
-    # Reranking (FR-15). Search reranks by default because the user is
-    # already waiting on the response; chat now also reranks to improve
-    # precision with the lower top_k.
-    RERANK_SEARCH_DEFAULT: bool = True
-    RERANK_CHAT_DEFAULT: bool = True
+    # Avoid an extra paid Gemini request for source reranking.
+    # Chat additionally ignores legacy per-request rerank overrides.
+    RERANK_SEARCH_DEFAULT: bool = False
+    RERANK_CHAT_DEFAULT: bool = False
 
     # ------------------------------------------------------------------
     # Security (Part 18)

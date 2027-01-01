@@ -185,27 +185,13 @@ describe('Chat multi-paper scoping', () => {
 });
 
 describe('Chat reranking', () => {
-  it('reranks by default', async () => {
+  it('disables reranking and offers no toggle that adds Gemini calls', async () => {
     renderChat();
     await waitFor(() => expect(mockListPapers).toHaveBeenCalled());
     await send('What is attention?');
-
-    await waitFor(() => expect(mockStreamQuestion).toHaveBeenCalled());
-    // With the smaller top_k the reranker is what keeps precision up,
-    // so it is on unless the user opts out.
-    expect(mockStreamQuestion.mock.calls[0][3]).toBe(true);
-    expect((screen.getByTestId('chat-rerank-toggle') as HTMLInputElement).checked).toBe(true);
-  });
-
-  it('sends the rerank choice once the toggle is switched off', async () => {
-    renderChat();
-    await waitFor(() => expect(mockListPapers).toHaveBeenCalled());
-
-    fireEvent.click(screen.getByTestId('chat-rerank-toggle'));
-    await send('What is attention?');
-
     await waitFor(() => expect(mockStreamQuestion).toHaveBeenCalled());
     expect(mockStreamQuestion.mock.calls[0][3]).toBe(false);
+    expect(screen.queryByTestId('chat-rerank-toggle')).toBeNull();
   });
 
   it('says so when the answer was built from reranked sources', async () => {

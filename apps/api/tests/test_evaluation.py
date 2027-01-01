@@ -1254,10 +1254,7 @@ class TestCLI:
     def test_rerank_defaults_to_the_shipped_api_default(self):
         """The harness must measure the configuration users actually get.
 
-        Search reranking is on by default in the API
-        (``RERANK_SEARCH_DEFAULT``). If the harness defaulted it off, a
-        plain run would score a configuration nobody deploys and the
-        rerank A/B would silently compare nothing.
+        The evaluation default matches the API without adding a reranking call.
         """
         from app.core.config import get_settings
 
@@ -1267,7 +1264,7 @@ class TestCLI:
         from app.evaluation import cli
 
         parser = cli.build_parser()
-        assert parser.parse_args(["--user-id", "u"]).rerank is True
+        assert parser.parse_args(["--user-id", "u"]).rerank is False
         assert parser.parse_args(["--user-id", "u", "--no-rerank"]).rerank is False
         assert parser.parse_args(["--user-id", "u", "--rerank"]).rerank is True
 

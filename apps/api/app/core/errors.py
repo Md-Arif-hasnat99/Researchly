@@ -83,3 +83,15 @@ def ai_rate_limit_retry_after(exc: BaseException) -> int | None:
     if code == 503:
         return 60
     return None
+
+
+def log_gemini_rate_limit(exc: BaseException, *, operation: str, model: str) -> None:
+    """Identify the failed API operation without logging document text or credentials."""
+    import logging
+
+    retry_after = ai_rate_limit_retry_after(exc)
+    if retry_after is not None:
+        logging.getLogger("researchly").warning(
+            "Gemini capacity limit | operation=%s model=%s status=%s retry_after_seconds=%d",
+            operation, model, getattr(exc, "code", None), retry_after,
+        )

@@ -48,18 +48,13 @@ logger = logging.getLogger("researchly")
 class EvalConfig:
     """Retrieval settings under evaluation.
 
-    Defaults mirror the API's own defaults, so a run with no flags
-    measures the system as a user actually meets it. In particular
-    ``rerank`` defaults on, because search reranking is on by default in
-    the shipped API (``RERANK_SEARCH_DEFAULT``): defaulting it off here
-    would quietly measure a configuration nobody deploys and invite a
-    "reranking made retrieval worse" reading of an A/B nobody ran. The
-    no-rerank arm is opt-in with ``--no-rerank``.
+    Reranking is off by default to avoid an extra Gemini request.
+    Use --rerank explicitly for evaluation comparisons.
     """
 
     k: int = 5
     mode: str = "hybrid"
-    rerank: bool = True
+    rerank: bool = False
     similarity_threshold: float = 0.65
     generate: bool = True
     judge_metrics: tuple[str, ...] = GENERATION_METRICS

@@ -4,8 +4,7 @@ This module is the single entry point used by the chat API.
 It combines:
 
 1. :func:`similarity_search` — embed query + pgvector cosine search
-2. :func:`rerank_chunks`      — relevance rerank of the candidate set (FR-15)
-3. :func:`generate_answer`    — grounded Gemini generation
+2. :func:`generate_answer` -- grounded Gemini generation
 
 and returns a :class:`RAGResult` containing the answer text,
 the cited chunks, and the total number of chunks retrieved.
@@ -15,10 +14,8 @@ import logging
 from dataclasses import dataclass, field
 from uuid import UUID
 
-from app.core.config import get_settings
 from app.rag.generation.gemini import GeneratedAnswer, generate_answer
-from app.rag.retrieval.rerank import rerank_chunks
-from app.rag.retrieval.search import candidate_depth, similarity_search
+from app.rag.retrieval.search import similarity_search
 from app.schemas.search import SearchResultChunk
 
 logger = logging.getLogger("researchly")
@@ -63,7 +60,7 @@ def retrieve_context(
     paper_ids: list[UUID] | None = None,
     rerank: bool | None = None,
 ) -> RetrievedContext:
-    """Retrieve and (optionally) rerank the context for one question.
+    """Retrieve context without an additional Gemini reranking call.
 
     Split out from :func:`run_rag` so the streaming endpoint can share the
     exact same retrieval and reranking behaviour instead of reimplementing
@@ -76,10 +73,7 @@ def retrieve_context(
         top_k:                Maximum chunks to pass to Gemini.
         similarity_threshold: Minimum cosine similarity for retrieval.
         paper_ids:            Optional list of paper UUIDs to scope retrieval.
-        rerank:               Rerank the candidate set (FR-15). ``None``
-                              uses the server default, which is off for
-                              chat: it would add a full LLM round-trip to
-                              every turn.
+        rerank:               Ignored compatibility option; chat never reranks.
 
     Returns:
         :class:`RetrievedContext` with the chunks to generate from.
@@ -88,8 +82,9 @@ def retrieve_context(
         RuntimeError: If Gemini API key is not configured.
         Exception:    Propagated from Gemini SDK or Supabase on failure.
     """
-    settings = get_settings()
-    rerank_enabled = settings.RERANK_CHAT_DEFAULT if rerank is None else rerank
+    # Chat uses only query embedding and answer generation. Ignore legacy
+    # clients requesting reranking so they cannot add another Gemini call.
+    rerank_enabled = False
 
     logger.info(
         "RAG retrieval start | user=%s query=%r top_k=%d paper_ids=%s rerank=%s",
@@ -100,29 +95,20 @@ def retrieve_context(
         rerank_enabled,
     )
 
-    # Step 1: Retrieve a candidate set. Reranking needs more candidates
-    # than the final context size, otherwise it has nothing to choose.
+    # Retrieve only the context size needed for generation.
     candidates: list[SearchResultChunk] = similarity_search(
         query=query,
         user_id=user_id,
-        top_k=candidate_depth(top_k) if rerank_enabled else top_k,
+        top_k=top_k,
         similarity_threshold=similarity_threshold,
         paper_ids=paper_ids,
     )
     retrieved_count = len(candidates)
     logger.info("Retrieved %d candidates", retrieved_count)
 
-    # Step 2: Rerank, then cut down to the context size (FR-15)
+    # Preserve the vector retrieval order.
     chunks: list[SearchResultChunk] = candidates
     reranked = False
-    if rerank_enabled:
-        rerank_result = rerank_chunks(
-            query=query,
-            candidates=candidates,
-            top_k=top_k,
-        )
-        chunks = rerank_result.chunks
-        reranked = rerank_result.reranked
     logger.info(
         "Context for generation: %d chunk(s) (reranked=%s)", len(chunks), reranked
     )
@@ -148,10 +134,7 @@ def run_rag(
         top_k:                Maximum chunks to pass to Gemini.
         similarity_threshold: Minimum cosine similarity for retrieval.
         paper_ids:            Optional list of paper UUIDs to scope retrieval.
-        rerank:               Rerank the candidate set before generation
-                              (FR-15). ``None`` uses the server default,
-                              which is off for chat: it would add a full
-                              LLM round-trip to every turn.
+        rerank:               Ignored compatibility option; chat never reranks.
 
     Returns:
         :class:`RAGResult` with answer text and cited chunks.

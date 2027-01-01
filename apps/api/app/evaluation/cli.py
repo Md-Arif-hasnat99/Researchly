@@ -78,7 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
         dest="rerank",
         action="store_true",
         default=EvalConfig.rerank,
-        help="Evaluate with FR-15 reranking enabled (default, as shipped).",
+        help="Evaluate with FR-15 reranking enabled (adds Gemini requests).",
     )
     rerank_group.add_argument(
         "--no-rerank",
